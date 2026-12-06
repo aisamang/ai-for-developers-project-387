@@ -1,0 +1,68 @@
+[settings]
+experimental = true
+
+[tools]
+java = "temurin-21.0.13+9.0.LTS"
+node = "24.22.3"
+pnpm = "12.24.0"
+hk = "2.14.0"
+pitchfork = "2.36.0"
+
+[tasks.install]
+description = "Install dependencies and git hooks"
+run = [
+  "pnpm --dir typespec install --frozen-lockfile",
+  "pnpm --dir frontend install --frozen-lockfile",
+  "pnpm --dir e2e install --frozen-lockfile",
+  "pnpm --dir e2e exec playwright install chromium",
+  "hk install",
+]
+
+[tasks.generate]
+description = "TypeSpec -> OpenAPI -> frontend SDK and backend server stubs"
+run = [
+  "pnpm --dir typespec build",
+  "pnpm --dir frontend generate",
+  "cd backend && ./gradlew openApiGenerate",
+]
+
+[tasks.lint]
+description = "Run all linters"
+depends = ["generate"]
+run = [
+  "pnpm --dir frontend lint",
+  "pnpm --dir e2e typecheck",
+  "cd backend && ./gradlew spotlessCheck",
+]
+
+[tasks.typecheck]
+description = "Type-check the frontend"
+depends = ["generate"]
+run = "pnpm --dir frontend typecheck"
+
+[tasks.test]
+description = "Run smoke tests"
+depends = ["generate"]
+run = [
+  "pnpm --dir frontend test",
+  "cd backend && ./gradlew test",
+]
+
+[tasks.e2e]
+description = "Browser scenarios (Playwright); starts backend :8081 and frontend :5174 for the run"
+depends = ["generate"]
+run = "pnpm --dir e2e test"
+
+[tasks.check]
+description = "All checks (same as CI): generate, linters, types, frontend and API tests, Playwright e2e"
+depends = ["lint", "typecheck", "test"]
+# e2e after the Gradle tests: bootRun and test must not share the build dir concurrently
+run = "mise run e2e"
+
+[daemons.backend]
+run = "cd backend && exec ./gradlew bootRun"
+ready_port = 8080
+
+[daemons.frontend]
+run = "exec pnpm --dir frontend dev --port 5173 --strictPort"
+ready_port = 5173

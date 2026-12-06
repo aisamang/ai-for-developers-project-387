@@ -1,0 +1,14 @@
+.git
+.claude
+.github
+.idea
+.vscode
+e2e
+docs
+**/node_modules
+**/tsp-output
+**/dist
+frontend/src/api
+backend/build
+backend/.gradle
+**/.DS_Store
