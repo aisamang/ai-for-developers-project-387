@@ -90,6 +90,26 @@ mise run check       # generate, линтеры, типы, тесты фронт
 
 Отличие от локального запуска: локальный агент работает с вашей рабочей копией и вашими глобальными скиллами, агент в GitHub стартует на чистом раннере и видит только то, что лежит в репозитории.
 
+## Автотриаж новых обращений
+
+| | |
+|---|---|
+| Файл | `.github/workflows/opencode-triage.yml` |
+| Событие | `issues`, только `types: [opened]` |
+| Модель | `opencode/big-pickle` (ключ `OPENCODE_API_KEY`) |
+| Назначение | предварительный разбор нового обращения по скиллу `triage`: агент проверяет, что приложение уже умеет, и либо задаёт вопросы (метка `needs-info`), либо предлагает следующий шаг (метка `needs-triage`) |
+| Результат | комментарий в issue от `opencode-agent`; прогон `opencode-triage` в Actions |
+
+Фильтры и ограничения:
+
+- Запускается только для автора `OWNER`, `MEMBER` или `COLLABORATOR`; обращения ботов пропускаются.
+- Тикеты, подготовленные `to-spec` и `to-tickets`, имеют метку `ready-for-agent` (а также `ready-for-human`, `wontfix`) и повторно не разбираются: условие `if` отсекает их до запуска агента. Метки описаны в `docs/agents/triage-labels.md`.
+- `timeout-minutes: 10`, `concurrency` по номеру issue.
+- Права: `contents: read`, `id-token: write`, `issues: write`, `pull-requests: read`; шаг агента получает `GH_TOKEN`.
+- Агент не меняет код, не создаёт спецификацию и тикеты и не закрывает обращение: дальше решает человек, спецификацию по согласованному обсуждению запускают командой `/oc` (скиллы `to-spec`, затем `to-tickets`).
+
+Пример цепочки: [#5 обращение](https://github.com/aisamang/ai-for-developers-project-387/issues/5) → [#6 спецификация](https://github.com/aisamang/ai-for-developers-project-387/issues/6) → тикеты [#7](https://github.com/aisamang/ai-for-developers-project-387/issues/7), [#8](https://github.com/aisamang/ai-for-developers-project-387/issues/8), [#9](https://github.com/aisamang/ai-for-developers-project-387/issues/9), [#10](https://github.com/aisamang/ai-for-developers-project-387/issues/10).
+
 ## Происхождение
 
 Приложение перенесено из проекта «Календарь звонков» ([aisamang/ai-for-developers-project-386](https://github.com/aisamang/ai-for-developers-project-386)). Там остались карта решений ([#1](https://github.com/aisamang/ai-for-developers-project-386/issues/1)), спецификация ([#10](https://github.com/aisamang/ai-for-developers-project-386/issues/10)), тикеты и [PR #20](https://github.com/aisamang/ai-for-developers-project-386/pull/20). Решения (ADR) и словарь перенесены в `docs/adr/` и `GLOSSARY.md`. Адрес трекера в `AGENTS.md` обновлён на этот репозиторий.
