@@ -108,6 +108,8 @@ mise run check       # generate, линтеры, типы, тесты фронт
 - Права: `contents: read`, `id-token: write`, `issues: write`, `pull-requests: read`; шаг агента получает `GH_TOKEN`.
 - Агент не меняет код, не создаёт спецификацию и тикеты и не закрывает обращение: дальше решает человек, спецификацию по согласованному обсуждению запускают командой `/oc` (скиллы `to-spec`, затем `to-tickets`).
 
+Проверка автотриажа: новое обращение [#12](https://github.com/aisamang/ai-for-developers-project-387/issues/12) получило разбор агента и метки `enhancement`, `needs-triage` (прогон `opencode-triage` в Actions); обращение [#13](https://github.com/aisamang/ai-for-developers-project-387/issues/13) с меткой `ready-for-agent` пропущено (`skipped`). Оба обращения тестовые и закрыты.
+
 Пример цепочки: [#5 обращение](https://github.com/aisamang/ai-for-developers-project-387/issues/5) → [#6 спецификация](https://github.com/aisamang/ai-for-developers-project-387/issues/6) → тикеты [#7](https://github.com/aisamang/ai-for-developers-project-387/issues/7), [#8](https://github.com/aisamang/ai-for-developers-project-387/issues/8), [#9](https://github.com/aisamang/ai-for-developers-project-387/issues/9), [#10](https://github.com/aisamang/ai-for-developers-project-387/issues/10).
 
 ## Происхождение
