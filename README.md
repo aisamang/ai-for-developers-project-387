@@ -59,6 +59,35 @@ mise run check       # generate, линтеры, типы, тесты фронт
 
 Рабочие часы и часовой пояс владельца задаются настройками сервера (`backend/src/main/resources/application.properties`; по умолчанию 09:00–18:00, Europe/Moscow).
 
+## Агент в GitHub
+
+Агент [OpenCode](https://opencode.ai/docs/github/) отвечает на команды в issue и pull request. Это тот же процесс, что и локально: скиллы лежат в `.claude/skills/`, настройки трекера в `docs/agents/`, правила в `AGENTS.md`. На раннере они берутся из репозитория вместе с кодом.
+
+| | |
+|---|---|
+| Файл | `.github/workflows/opencode.yml`, настройки агента в `opencode.json` |
+| События | `issue_comment` (обсуждение issue или PR) и `pull_request_review_comment` (комментарий к строке diff), только `types: [created]` |
+| Команды (`mentions`) | `/opencode` и `/oc` |
+| Кто может вызвать | `OWNER`, `MEMBER`, `COLLABORATOR`; комментарии ботов игнорируются |
+| Модель | `opencode/big-pickle` (OpenCode Zen), ключ в секрете `OPENCODE_API_KEY` |
+| Назначение | разбор задач (`to-spec`, `to-tickets`), реализация (`implement-spec`), ответы на вопросы по коду |
+| Результат | комментарий от имени GitHub App в том же issue или PR; прогон виден во вкладке Actions, воркфлоу `opencode` |
+
+Пример: `/oc запусти скилл to-spec по обсуждению этого issue`.
+
+Права и ограничения:
+
+- `contents: read`, `id-token: write` (токен GitHub App), `pull-requests: read`; `issues: write` нужен, чтобы `gh` в скиллах мог публиковать спецификацию и тикеты, для этого шаг агента получает `GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}`.
+- `actions/checkout` с `persist-credentials: false`.
+- `timeout-minutes: 20` и `concurrency` по номеру issue или PR: параллельные запуски в одном обсуждении не пересекаются.
+- В `opencode.json` обращение к файлам вне репозитория запрещено (`"external_directory": "deny"`), на раннере некому подтвердить запрос.
+- Ключ модели хранится только в Secrets. Воркфлоу не использует `pull_request_target` и не исполняет код PR из форков, а вызвать агента могут только доверенные участники.
+- Остановить: Actions → прогон → Cancel workflow; отключить будущие запуски: Disable workflow; при необходимости отозвать ключ у провайдера.
+
+Установка: поставить [OpenCode GitHub App](https://github.com/apps/opencode-agent) на репозиторий и добавить секрет в Settings → Secrets and variables → Actions.
+
+Отличие от локального запуска: локальный агент работает с вашей рабочей копией и вашими глобальными скиллами, агент в GitHub стартует на чистом раннере и видит только то, что лежит в репозитории.
+
 ## Происхождение
 
 Приложение перенесено из проекта «Календарь звонков» ([aisamang/ai-for-developers-project-386](https://github.com/aisamang/ai-for-developers-project-386)). Там остались карта решений ([#1](https://github.com/aisamang/ai-for-developers-project-386/issues/1)), спецификация ([#10](https://github.com/aisamang/ai-for-developers-project-386/issues/10)), тикеты и [PR #20](https://github.com/aisamang/ai-for-developers-project-386/pull/20). Решения (ADR) и словарь перенесены в `docs/adr/` и `GLOSSARY.md`. Адрес трекера в `AGENTS.md` обновлён на этот репозиторий.

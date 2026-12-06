@@ -20,6 +20,10 @@
 - `calendar.fixed-now` (ISO-8601, например `2026-12-07T07:00:00Z`) подменяет часы сервера только в профилях `dev`/`test`; в продакшене игнорируется.
 - Менять API: сначала `typespec/main.tsp`, затем `mise run generate`; она же генерирует серверные интерфейсы и модели в `backend/build/generated/openapi` (`org.openapi.generator`, только интерфейсы; в git не попадают).
 
+## Агент в GitHub
+
+Воркфлоу `.github/workflows/opencode.yml` вызывает агента командой `/oc` или `/opencode` в комментарии доверенного участника (описание в `README.md`). На раннере агент получает те же команды проверок: `mise run check`. Внешние каталоги запрещены в `opencode.json`.
+
 ## Правила
 
 - Коммиты — Conventional Commits (`feat:`, `fix:`, `chore:` …); git-хук `commit-msg` (hk) отклоняет остальные.

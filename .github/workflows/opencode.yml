@@ -1,0 +1,43 @@
+name: opencode
+
+# Агент по команде в комментарии: /oc или /opencode (список задан в mentions ниже).
+# Событие created исключает повторный вызов при редактировании комментария.
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+jobs:
+  opencode:
+    # Только команда в тексте, доверенный автор и не бот (иначе агент ответит сам себе).
+    # Секреты не получают недоверенные: author_association у чужого автора NONE/CONTRIBUTOR.
+    if: >-
+      github.event.comment.user.type != 'Bot' &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Один прогон на issue или PR; новый запуск ждёт предыдущий, а не отменяет его на середине.
+    concurrency:
+      group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read # чтение репозитория
+      id-token: write # токен GitHub App для комментариев и git
+      issues: write # gh issue create/comment из скиллов to-spec и to-tickets
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run opencode
+        uses: anomalyco/opencode/github@latest
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          # Токен приложения в оболочку агента не попадает; без него gh в скиллах падает.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          model: opencode/big-pickle
+          mentions: /opencode,/oc
