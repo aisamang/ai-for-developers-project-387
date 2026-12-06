@@ -84,6 +84,8 @@ mise run check       # generate, линтеры, типы, тесты фронт
 - Ключ модели хранится только в Secrets. Воркфлоу не использует `pull_request_target` и не исполняет код PR из форков, а вызвать агента могут только доверенные участники.
 - Остановить: Actions → прогон → Cancel workflow; отключить будущие запуски: Disable workflow; при необходимости отозвать ключ у провайдера.
 
+Проверка работы агента ([issue #2](https://github.com/aisamang/ai-for-developers-project-387/issues/2)): по `/oc` агент прочитал `docs/agents/` и `AGENTS.md` и верно назвал трекер (GitHub Issues этого репозитория), скиллы `to-spec`, `to-tickets` и `implement-spec` и команду проверок `mise run check`, а через `gh` прочитал список issue. Серые прогоны `skipped` после его ответов — это сработавший фильтр на ботов.
+
 Установка: поставить [OpenCode GitHub App](https://github.com/apps/opencode-agent) на репозиторий и добавить секрет в Settings → Secrets and variables → Actions.
 
 Отличие от локального запуска: локальный агент работает с вашей рабочей копией и вашими глобальными скиллами, агент в GitHub стартует на чистом раннере и видит только то, что лежит в репозитории.
