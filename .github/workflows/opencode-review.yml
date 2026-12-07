@@ -1,5 +1,5 @@
 name: opencode-review
-run-name: opencode-review PR #${{ github.event.pull_request.number }}
+run-name: 'opencode-review PR #${{ github.event.pull_request.number }}'
 
 # Независимое авторевью: читает спецификацию, согласование, diff и результаты CI,
 # оставляет замечания комментарием и не меняет код. Правку делает интерактивный агент
@@ -56,7 +56,8 @@ jobs:
           echo "$SHA" > .review-context/head-sha.txt
           gh pr view "$PR" --json title,body,author,baseRefName,headRefName > .review-context/pr.json
           gh pr diff "$PR" > .review-context/diff.patch
-          gh pr view "$PR" --json body --jq .body | grep -oE '#[0-9]+' | tr -d '#' | sort -u | while read -r n; do
+          # Нет ссылок на issue в описании — не ошибка (grep вернёт 1), ревью всё равно отметит пробел.
+          (gh pr view "$PR" --json body --jq .body | grep -oE '#[0-9]+' || true) | tr -d '#' | sort -u | while read -r n; do
             gh issue view "$n" --comments > ".review-context/issue-$n.md" 2>/dev/null || true
           done
           gh pr checks "$PR" > .review-context/checks.txt 2>&1 || true

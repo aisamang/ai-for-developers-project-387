@@ -1,5 +1,5 @@
 name: verify-pr
-run-name: verify-pr PR #${{ github.event.pull_request.number }}
+run-name: 'verify-pr PR #${{ github.event.pull_request.number }}'
 
 # Независимая браузерная проверка версии автора: приложение запускается из точного head SHA PR
 # (не из временного merge-коммита), Playwright проходит основной и соседний сценарии.
