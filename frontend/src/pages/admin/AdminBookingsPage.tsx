@@ -53,18 +53,24 @@ export default function AdminBookingsPage() {
   const confirmCancel = async () => {
     if (!pendingId) return
     setCancelling(true)
+    let message: string | undefined
     try {
-      await adminBookingsApiCancel({ path: { id: pendingId } })
-      setPendingId(null)
-      setCancelling(false)
-      notice.current = undefined
-      reload()
+      const { error, response } = await adminBookingsApiCancel({ path: { id: pendingId } })
+      if (error || response?.status !== 204) {
+        message =
+          response?.status === 404
+            ? 'Запись уже отменена или не найдена'
+            : response?.status === 409
+              ? 'Эту запись уже нельзя отменить'
+              : 'Не удалось отменить запись'
+      }
     } catch {
-      setPendingId(null)
-      setCancelling(false)
-      notice.current = 'Не удалось отменить запись'
-      reload()
+      message = 'Не удалось отменить запись'
     }
+    setPendingId(null)
+    setCancelling(false)
+    notice.current = message
+    reload()
   }
 
   return (

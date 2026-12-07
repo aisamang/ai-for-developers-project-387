@@ -139,17 +139,40 @@ test('confirm cancels booking and removes row; last removal shows empty state', 
   expect(await screen.findByText('Предстоящих записей пока нет')).toBeTruthy()
 })
 
-test('cancel error shows message and reloads list', async () => {
+test('cancel conflict (409) shows message and reloads list', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-01T06:00:00Z') })
   listMock
     .mockResolvedValueOnce({ data: bookings } as never)
     .mockResolvedValueOnce({ data: [bookings[1]] } as never)
-  cancelMock.mockRejectedValueOnce(new Error('boom'))
+  cancelMock.mockResolvedValueOnce({
+    data: undefined,
+    error: { code: 'not_cancellable', message: 'Эту запись уже нельзя отменить' },
+    response: { status: 409 },
+  } as never)
   renderPage()
   const rows = await screen.findAllByRole('listitem')
   await userEvent.click(within(rows[0]).getByRole('button', { name: 'Отменить' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Отменить запись' }))
-  expect(await screen.findByText('Не удалось отменить запись')).toBeTruthy()
+  expect(await screen.findByText('Эту запись уже нельзя отменить')).toBeTruthy()
+  expect(await screen.findByText('Борис')).toBeTruthy()
+  expect(screen.queryByText('Анна')).toBeNull()
+})
+
+test('cancel not found (404) shows message and reloads list', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-01T06:00:00Z') })
+  listMock
+    .mockResolvedValueOnce({ data: bookings } as never)
+    .mockResolvedValueOnce({ data: [bookings[1]] } as never)
+  cancelMock.mockResolvedValueOnce({
+    data: undefined,
+    error: { code: 'not_found', message: 'Запись не найдена' },
+    response: { status: 404 },
+  } as never)
+  renderPage()
+  const rows = await screen.findAllByRole('listitem')
+  await userEvent.click(within(rows[0]).getByRole('button', { name: 'Отменить' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Отменить запись' }))
+  expect(await screen.findByText('Запись уже отменена или не найдена')).toBeTruthy()
   expect(await screen.findByText('Борис')).toBeTruthy()
   expect(screen.queryByText('Анна')).toBeNull()
 })
@@ -160,7 +183,11 @@ test('does not keep stale cancel error after a failed reload followed by a succe
     .mockResolvedValueOnce({ data: bookings } as never)
     .mockRejectedValueOnce(new Error('reload'))
     .mockResolvedValueOnce({ data: [bookings[1]] } as never)
-  cancelMock.mockRejectedValueOnce(new Error('boom'))
+  cancelMock.mockResolvedValueOnce({
+    data: undefined,
+    error: { code: 'not_cancellable', message: 'Эту запись уже нельзя отменить' },
+    response: { status: 409 },
+  } as never)
   renderPage()
   const rows = await screen.findAllByRole('listitem')
   await userEvent.click(within(rows[0]).getByRole('button', { name: 'Отменить' }))
@@ -168,5 +195,5 @@ test('does not keep stale cancel error after a failed reload followed by a succe
   expect(await screen.findByText('Не удалось загрузить записи')).toBeTruthy()
   await userEvent.click(screen.getByRole('button', { name: 'Повторить' }))
   expect(await screen.findByText('Борис')).toBeTruthy()
-  expect(screen.queryByText('Не удалось отменить запись')).toBeNull()
+  expect(screen.queryByText('Эту запись уже нельзя отменить')).toBeNull()
 })
