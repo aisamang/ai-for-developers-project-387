@@ -32,6 +32,7 @@
 - Релизы: release-please (`.github/workflows/release-please.yml`) строит release-PR из Conventional Commits в `main`; `feat:` — minor, `fix:` — patch, `!` / `BREAKING CHANGE` — major.
 - Коммит реализации ссылается на тикет, который он закрывает: `feat: запись на свободный слот (#12)`.
 - Генерируемые пути (`frontend/src/api`, `typespec/tsp-output`, `backend/build/generated`) не править руками: меняем `typespec/main.tsp`, затем `mise run generate`.
+- Сгенерированный SDK (`frontend/src/api`) не бросает исключения на HTTP-ошибки: результат вызова проверяем по `response?.status`/`error`, а в тестах мок возвращает resolved-ответ с ошибкой, а не reject.
 - Не редактировать и не удалять `.github/workflows/hexlet-check.yml`.
 - Версии инструментов менять только в `mise.toml`.
 
