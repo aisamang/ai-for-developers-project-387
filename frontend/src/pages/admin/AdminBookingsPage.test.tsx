@@ -50,7 +50,7 @@ beforeEach(() => {
   listMock.mockReset()
   cancelMock.mockReset()
   listMock.mockResolvedValue({ data: bookings } as never)
-  cancelMock.mockResolvedValue({} as never)
+  cancelMock.mockResolvedValue({ data: undefined, error: undefined, response: { status: 204 } } as never)
   vi.useRealTimers()
 })
 
@@ -130,7 +130,7 @@ test('confirm cancels booking and removes row; last removal shows empty state', 
   listMock
     .mockResolvedValueOnce({ data: [bookings[0]] } as never)
     .mockResolvedValueOnce({ data: [] } as never)
-  cancelMock.mockResolvedValueOnce({} as never)
+  cancelMock.mockResolvedValueOnce({ data: undefined, error: undefined, response: { status: 204 } } as never)
   renderPage()
   const rows = await screen.findAllByRole('listitem')
   await userEvent.click(within(rows[0]).getByRole('button', { name: 'Отменить' }))
