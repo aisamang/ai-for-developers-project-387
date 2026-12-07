@@ -153,3 +153,20 @@ test('cancel error shows message and reloads list', async () => {
   expect(await screen.findByText('Борис')).toBeTruthy()
   expect(screen.queryByText('Анна')).toBeNull()
 })
+
+test('does not keep stale cancel error after a failed reload followed by a successful retry', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-01T06:00:00Z') })
+  listMock
+    .mockResolvedValueOnce({ data: bookings } as never)
+    .mockRejectedValueOnce(new Error('reload'))
+    .mockResolvedValueOnce({ data: [bookings[1]] } as never)
+  cancelMock.mockRejectedValueOnce(new Error('boom'))
+  renderPage()
+  const rows = await screen.findAllByRole('listitem')
+  await userEvent.click(within(rows[0]).getByRole('button', { name: 'Отменить' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Отменить запись' }))
+  expect(await screen.findByText('Не удалось загрузить записи')).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+  expect(await screen.findByText('Борис')).toBeTruthy()
+  expect(screen.queryByText('Не удалось отменить запись')).toBeNull()
+})

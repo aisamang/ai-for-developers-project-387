@@ -1,5 +1,5 @@
 import { Alert, Button, Card, Group, List, Loader, Modal, Stack, Text, Title } from '@mantine/core'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { adminBookingsApiCancel, adminBookingsApiList } from '../../api'
 import type { Booking } from '../../api'
 
@@ -21,19 +21,22 @@ export default function AdminBookingsPage() {
   const [attempt, setAttempt] = useState(0)
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState(false)
-  const [notice, setNotice] = useState<string | undefined>(undefined)
+  const notice = useRef<string | undefined>(undefined)
 
   useEffect(() => {
     let cancelled = false
     adminBookingsApiList()
       .then(({ data }) => {
         if (!cancelled) {
-          setState(data ? { status: 'ready', bookings: data, message: notice } : { status: 'error', message: 'Не удалось загрузить записи' })
-          setNotice(undefined)
+          setState(data ? { status: 'ready', bookings: data, message: notice.current } : { status: 'error', message: 'Не удалось загрузить записи' })
+          notice.current = undefined
         }
       })
       .catch(() => {
-        if (!cancelled) setState({ status: 'error', message: 'Не удалось загрузить записи' })
+        if (!cancelled) {
+          notice.current = undefined
+          setState({ status: 'error', message: 'Не удалось загрузить записи' })
+        }
       })
     return () => {
       cancelled = true
@@ -54,12 +57,12 @@ export default function AdminBookingsPage() {
       await adminBookingsApiCancel({ path: { id: pendingId } })
       setPendingId(null)
       setCancelling(false)
-      setNotice(undefined)
+      notice.current = undefined
       reload()
     } catch {
       setPendingId(null)
       setCancelling(false)
-      setNotice('Не удалось отменить запись')
+      notice.current = 'Не удалось отменить запись'
       reload()
     }
   }
