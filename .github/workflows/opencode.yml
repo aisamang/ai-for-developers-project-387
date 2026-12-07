@@ -1,4 +1,5 @@
 name: opencode
+run-name: opencode ${{ github.event.issue.number || github.event.pull_request.number }}
 
 # Агент по команде в комментарии: /oc или /opencode (список задан в mentions ниже).
 # Событие created исключает повторный вызов при редактировании комментария.
@@ -8,8 +9,18 @@ on:
   pull_request_review_comment:
     types: [created]
 
+# Один прогон на issue или PR; новый запуск ждёт предыдущий, а не отменяет его на середине.
+concurrency:
+  group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  # Предел допущенных запусков агента на один PR (переменная репозитория, по умолчанию 3).
+  BUDGET: ${{ vars.OPENCODE_PR_BUDGET || '3' }}
+
 jobs:
-  opencode:
+  # Задание без модели: фильтр, проверка бюджета по истории Actions. Решает, вызывать ли агента.
+  gate:
     # Только команда в тексте, доверенный автор и не бот (иначе агент ответит сам себе).
     # Секреты не получают недоверенные: author_association у чужого автора NONE/CONTRIBUTOR.
     if: >-
@@ -17,11 +28,50 @@ jobs:
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
       (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # Один прогон на issue или PR; новый запуск ждёт предыдущий, а не отменяет его на середине.
-    concurrency:
-      group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}
-      cancel-in-progress: false
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      allowed: ${{ steps.budget.outputs.allowed }}
+      used: ${{ steps.budget.outputs.used }}
+    steps:
+      - name: Check per-PR run budget
+        id: budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          TITLE: opencode ${{ github.event.issue.number || github.event.pull_request.number }}
+          IS_PR: ${{ github.event.issue.pull_request != null || github.event_name == 'pull_request_review_comment' }}
+        run: |
+          # Бюджет действует только в pull request; в обычных issue предела нет.
+          if [ "$IS_PR" != "true" ]; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"; echo "used=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Расходы считаем по истории Actions: каждый прошлый прогон этого PR, где задание agent
+          # реально стартовало, стоит run_attempt попыток (отмена, тайм-аут и Re-run тоже расходуют).
+          used=$((RUN_ATTEMPT - 1))
+          while IFS='|' read -r id attempt; do
+            [ -z "$id" ] && continue
+            ran=$(gh api "repos/$REPO/actions/runs/$id/jobs" --jq '[.jobs[] | select(.name == "agent" and .conclusion != "skipped" and .status != "queued")] | length')
+            if [ "$ran" -gt 0 ]; then used=$((used + attempt)); fi
+          done < <(gh api "repos/$REPO/actions/workflows/opencode.yml/runs?per_page=100" --paginate \
+            --jq ".workflow_runs[] | select(.display_title == \"$TITLE\" and .id != $RUN_ID) | \"\(.id)|\(.run_attempt)\"")
+          echo "used=$used" >> "$GITHUB_OUTPUT"
+          if [ "$used" -lt "$BUDGET" ]; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Использовано запусков: $used из $BUDGET"
+
+  agent:
+    needs: gate
+    if: needs.gate.outputs.allowed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read # чтение репозитория
       id-token: write # токен GitHub App для комментариев и git
@@ -32,6 +82,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # Чистый раннер: окружение проекта нужно скиллу implement-spec для mise run check.
+      - uses: jdx/mise-action@v5
+
+      - name: Install project dependencies
+        run: |
+          pnpm --dir typespec install --frozen-lockfile
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir e2e install --frozen-lockfile
+          pnpm --dir e2e exec playwright install --with-deps chromium
+
       - name: Run opencode
         uses: anomalyco/opencode/github@latest
         env:
@@ -41,3 +101,47 @@ jobs:
         with:
           model: opencode/big-pickle
           mentions: /opencode,/oc
+
+  # Задание без модели: итог остановки (бюджет, тайм-аут, сбой) комментарием со ссылкой на логи.
+  report:
+    needs: [gate, agent]
+    if: always() && needs.gate.result == 'success' && needs.agent.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Report why the agent did not finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          RUN_ID: ${{ github.run_id }}
+          ALLOWED: ${{ needs.gate.outputs.allowed }}
+          USED: ${{ needs.gate.outputs.used }}
+          AGENT_RESULT: ${{ needs.agent.result }}
+          LOGS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          sha=$(gh pr view "$NUMBER" --repo "$REPO" --json headRefOid --jq .headRefOid 2>/dev/null || echo "нет (обычное issue)")
+          if [ "$ALLOWED" = "false" ]; then
+            reason=limit_exhausted
+            detail="Бюджет запусков на этот PR исчерпан ($USED из $BUDGET), модель не вызывалась."
+          else
+            sleep 20
+            jobs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | select(.name == "agent")')
+            setup_failed=$(echo "$jobs" | jq '[.steps[] | select(.name != "Run opencode" and .conclusion == "failure")] | length')
+            run_step=$(echo "$jobs" | jq -r '[.steps[] | select(.name == "Run opencode")][0].conclusion // "none"')
+            if [ "$setup_failed" -gt 0 ] || [ "$run_step" = "none" ] || [ "$run_step" = "skipped" ]; then
+              reason=infra; detail="Сбой подготовки окружения или инструмента (или нет ключа модели)."
+            elif [ "$run_step" = "cancelled" ] || [ "$AGENT_RESULT" = "cancelled" ]; then
+              reason=timeout; detail="Прогон остановлен по тайм-ауту или отменён."
+            elif [ "$run_step" = "failure" ]; then
+              reason=agent_failed; detail="Агент завершился с ошибкой."
+            else
+              reason=unknown; detail="Причина не определена, смотрите логи."
+            fi
+          fi
+          body=$(printf 'Статус: **нужен человек**.\n\n- Причина: `%s`\n- %s\n- Последний SHA: `%s`\n- Логи: %s' "$reason" "$detail" "$sha" "$LOGS")
+          gh issue comment "$NUMBER" --repo "$REPO" --body "$body"

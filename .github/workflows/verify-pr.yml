@@ -1,0 +1,61 @@
+name: verify-pr
+run-name: verify-pr PR #${{ github.event.pull_request.number }}
+
+# Независимая браузерная проверка версии автора: приложение запускается из точного head SHA PR
+# (не из временного merge-коммита), Playwright проходит основной и соседний сценарии.
+# Секрета модели у задания нет. Артефакт содержит SHA, результат и trace.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: verify-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Record checked SHA
+        run: |
+          mkdir -p verification
+          git rev-parse HEAD | tee verification/sha.txt
+          test "$(cat verification/sha.txt)" = "${{ github.event.pull_request.head.sha }}"
+
+      - uses: jdx/mise-action@v5
+
+      - name: Install dependencies
+        run: |
+          pnpm --dir typespec install --frozen-lockfile
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir e2e install --frozen-lockfile
+          pnpm --dir e2e exec playwright install --with-deps chromium
+
+      - name: Browser scenarios
+        run: |
+          set +e
+          mise run e2e
+          code=$?
+          echo "$code" > verification/exit-code.txt
+          if [ "$code" = 0 ]; then echo passed > verification/result.txt; else echo failed > verification/result.txt; fi
+          exit "$code"
+
+      - name: Upload verification artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-verification-${{ github.event.pull_request.head.sha }}
+          path: |
+            verification
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
