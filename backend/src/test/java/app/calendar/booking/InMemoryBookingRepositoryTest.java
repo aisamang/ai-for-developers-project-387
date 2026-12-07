@@ -98,6 +98,10 @@ class InMemoryBookingRepositoryTest {
     assertEquals(
         BookingRepository.CancelResult.NOT_CANCELLABLE,
         repo.cancelIfFuture("b1", Instant.parse("2026-12-01T10:00:00Z")));
+    // ongoing: startsAt < now < endsAt
+    assertEquals(
+        BookingRepository.CancelResult.NOT_CANCELLABLE,
+        repo.cancelIfFuture("b1", Instant.parse("2026-12-01T10:15:00Z")));
     assertEquals(
         BookingRepository.CancelResult.NOT_CANCELLABLE,
         repo.cancelIfFuture("b1", Instant.parse("2026-12-01T10:30:00Z")));

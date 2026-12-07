@@ -176,15 +176,15 @@ class AdminBookingsApiTest {
   @Test
   void cancelStartedOrPastBookingReturnsConflictAndKeepsIt() throws Exception {
     EventType type = new EventType("short", "Короткий звонок", null, 15);
-    // started but not ended (started 12:45 MSK, now 13:00 MSK)
+    // ongoing: startsAt < now < endsAt (started 12:45 MSK, now 13:00 MSK, ends 13:15 MSK)
     bookings.saveIfFree(
         new Booking(
-            "started",
+            "ongoing",
             type,
             Instant.parse("2026-11-30T09:45:00Z"),
-            Instant.parse("2026-11-30T10:00:00Z"),
-            "Начавшаяся",
-            "started@example.com",
+            Instant.parse("2026-11-30T10:15:00Z"),
+            "Идущая",
+            "ongoing@example.com",
             null));
     // past
     bookings.saveIfFree(
@@ -199,7 +199,7 @@ class AdminBookingsApiTest {
     book("short", "2026-12-01T07:00:00Z", "Анна", "anna@example.com");
 
     mockMvc
-        .perform(delete("/api/admin/bookings/{id}", "started"))
+        .perform(delete("/api/admin/bookings/{id}", "ongoing"))
         .andExpect(status().isConflict())
         .andExpect(openApi().isValid(CONTRACT))
         .andExpect(jsonPath("$.code").value("not_cancellable"));
@@ -212,8 +212,9 @@ class AdminBookingsApiTest {
 
     mockMvc
         .perform(get("/api/admin/bookings"))
-        .andExpect(jsonPath("$.length()").value(1))
-        .andExpect(jsonPath("$[0].guestName").value("Анна"));
+        .andExpect(jsonPath("$.length()").value(2))
+        .andExpect(jsonPath("$[0].guestName").value("Идущая"))
+        .andExpect(jsonPath("$[1].guestName").value("Анна"));
   }
 
   @Test
