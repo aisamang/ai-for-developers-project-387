@@ -27,6 +27,8 @@
 ## Правила
 
 - Коммиты — Conventional Commits (`feat:`, `fix:`, `chore:` …); git-хук `commit-msg` (hk) отклоняет остальные.
+- Заголовок PR и все коммиты агента — Conventional Commits (заголовок PR станет сообщением при мерже). Перед мержем проверить формат; опубликованную историю не переписывать.
+- Критерии ревью — `REVIEW.md`; описание PR по шаблону `.github/pull_request_template.md` (проверки, риск, откат, ссылки на обращение, спецификацию, тикеты и согласование).
 - Релизы: release-please (`.github/workflows/release-please.yml`) строит release-PR из Conventional Commits в `main`; `feat:` — minor, `fix:` — patch, `!` / `BREAKING CHANGE` — major.
 - Коммит реализации ссылается на тикет, который он закрывает: `feat: запись на свободный слот (#12)`.
 - Генерируемые пути (`frontend/src/api`, `typespec/tsp-output`, `backend/build/generated`) не править руками: меняем `typespec/main.tsp`, затем `mise run generate`.

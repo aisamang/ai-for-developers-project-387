@@ -1,0 +1,98 @@
+name: opencode-review
+run-name: 'opencode-review PR #${{ github.event.pull_request.number }}'
+
+# Независимое авторевью: читает спецификацию, согласование, diff и результаты CI,
+# оставляет замечания комментарием и не меняет код. Правку делает интерактивный агент
+# (воркфлоу opencode) только по команде человека.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Устаревшее ревью того же PR отменяется новым push.
+concurrency:
+  group: opencode-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Ветка своего репозитория (PR из fork не получают секрет модели) и доверенный автор:
+    # владелец или приложение агента. Фильтр «автор не бот» здесь намеренно отсутствует:
+    # PR агента тоже должен получать ревью.
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) ||
+       contains(fromJSON('["opencode-agent[bot]","github-actions[bot]"]'), github.event.pull_request.user.login))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read # исходное обращение, спецификация и согласование
+      actions: read
+      checks: read
+      statuses: read
+      pull-requests: write # комментарий с ревью
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Install OpenCode CLI
+        run: npm install -g opencode-ai
+
+      - name: Collect review context
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p .review-context
+          echo "$SHA" > .review-context/head-sha.txt
+          gh pr view "$PR" --json title,body,author,baseRefName,headRefName > .review-context/pr.json
+          gh pr diff "$PR" > .review-context/diff.patch
+          # Нет ссылок на issue в описании — не ошибка (grep вернёт 1), ревью всё равно отметит пробел.
+          (gh pr view "$PR" --json body --jq .body | grep -oE '#[0-9]+' || true) | tr -d '#' | sort -u | while read -r n; do
+            gh issue view "$n" --comments > ".review-context/issue-$n.md" 2>/dev/null || true
+          done
+          gh pr checks "$PR" > .review-context/checks.txt 2>&1 || true
+
+      - name: Review
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          # Ревьюер только читает: запись, оболочка и каталоги вне репозитория запрещены.
+          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","bash":"deny","webfetch":"deny","external_directory":"deny"}}'
+        run: |
+          opencode run --model opencode/big-pickle "$(cat <<'PROMPT'
+          Ты независимый ревьюер pull request. Код не меняй, команд не запускай.
+          Прочитай REVIEW.md и AGENTS.md. Контекст PR лежит в .review-context/: pr.json (описание), diff.patch,
+          issue-N.md (обращение, спецификация, тикеты и согласование по ссылкам из описания PR), checks.txt (результаты CI
+          на момент запуска, часть проверок может быть ещё в процессе), head-sha.txt.
+          1. Сверь изменение со спецификацией и критериями из REVIEW.md. Если спецификация или согласование
+             недоступны по ссылкам либо изменение выходит за согласованный объём, отметь этот пробел.
+          2. Найди дефекты. Каждое замечание: файл и строка, условия ошибки, последствие. Без этих трёх частей замечание не пиши.
+          3. Если подтверждённых дефектов нет, напиши об этом прямо. Форматирование не проверяй, это делает линтер.
+          Ответ — markdown для комментария PR: заголовок «Авторевью», проверенный SHA, вердикт, список замечаний.
+          Не используй в тексте команды вызова агента.
+          PROMPT
+          )" > review.md
+          test -s review.md
+
+      - name: Publish review
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "> Авторевью выполнено отдельно от реализации для \`${SHA}\`. Оно не меняет код: исправление запускает человек командой агенту."
+            echo
+            cat review.md
+          } > comment.md
+          gh pr comment "$PR" --body-file comment.md

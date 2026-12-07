@@ -18,7 +18,8 @@ export default defineConfig({
     baseURL: `http://localhost:${FRONTEND_PORT}`,
     locale: 'ru-RU',
     timezoneId: 'Europe/Moscow',
-    trace: 'retain-on-failure',
+    // В CI trace пишется и для успешных прогонов: он нужен как артефакт проверки версии PR.
+    trace: process.env.CI ? 'on' : 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
   webServer: [

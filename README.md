@@ -112,6 +112,26 @@ mise run check       # generate, линтеры, типы, тесты фронт
 
 Пример цепочки: [#5 обращение](https://github.com/aisamang/ai-for-developers-project-387/issues/5) → [#6 спецификация](https://github.com/aisamang/ai-for-developers-project-387/issues/6) → тикеты [#7](https://github.com/aisamang/ai-for-developers-project-387/issues/7), [#8](https://github.com/aisamang/ai-for-developers-project-387/issues/8), [#9](https://github.com/aisamang/ai-for-developers-project-387/issues/9), [#10](https://github.com/aisamang/ai-for-developers-project-387/issues/10).
 
+## Ревью и проверка pull request
+
+| Воркфлоу | Событие | Назначение и результат |
+|---|---|---|
+| `opencode-review.yml` | `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`) | Независимое авторевью обычным OpenCode CLI (`opencode run`, модель `opencode/big-pickle`): читает `REVIEW.md`, `AGENTS.md`, описание PR, спецификацию, тикеты и согласование по ссылкам, diff и результаты CI. Публикует комментарий `gh pr comment`, код не меняет (запись, оболочка и внешние каталоги запрещены в `OPENCODE_CONFIG_CONTENT`). |
+| `verify-pr.yml` | `pull_request` | Независимая браузерная проверка: приложение запускается из точного head SHA PR (не из merge-коммита), Playwright проходит основной и соседний сценарии. Артефакт `pr-verification-<SHA>` содержит `sha.txt`, `result.txt` и trace; перед мержем сверьте SHA с текущим head PR. Секрета модели у задания нет. |
+| `opencode.yml` | `issue_comment`, `pull_request_review_comment` | Интерактивный агент по команде `/oc` или `/opencode`: реализация (`implement-spec`) и правки в ветке PR. Общий комментарий приходит событием `issue_comment`, комментарий к строке diff — `pull_request_review_comment` вместе с путём, строкой и diff. |
+
+Авторевью:
+
+- Запускается для веток своего репозитория; PR из fork секрет модели не получают, `pull_request_target` не используется.
+- Автор: владелец, участники или приложение агента (`opencode-agent[bot]`). Фильтра «автор не бот» нет: PR агента тоже получает ревью. В `opencode.yml` боты по-прежнему игнорируются, чтобы агент не отвечал сам себе.
+- Права: `contents: read`, `issues: read`, `actions: read`, `checks: read`, `statuses: read`, `pull-requests: write`; `timeout-minutes: 15`; `concurrency` с `cancel-in-progress: true` отменяет устаревшее ревью того же PR.
+- Критерии календаря записаны в `REVIEW.md` и передаются ревьюеру в запросе воркфлоу.
+- Комментарий ревью сам исправление не запускает: человек разбирает замечание и передаёт подтверждённое агенту командой `/oc`.
+
+Предел запусков на PR (`opencode.yml`): до вызова модели задание `gate` без секрета модели считает допущенные запуски этого PR по истории Actions (прогон, где стартовало задание `agent`, стоит `run_attempt` попыток; отмена, тайм-аут и Re-run расходуют попытку). Предел задаёт переменная репозитория `OPENCODE_PR_BUDGET` (по умолчанию 3). При исчерпании задание `agent` не запускается, а отдельное задание `report` без модели комментирует PR: причина `limit_exhausted`, последний SHA, ссылка на логи, статус «нужен человек». Остановки по таймауту, сбою инструмента и ошибке агента получают причины `timeout`, `infra`, `agent_failed`. Новый PR получает новый бюджет; ограничение не покрывает все расходы по issue и действует при сохранённой истории и неизменённой конфигурации воркфлоу.
+
+Шаблон PR (`.github/pull_request_template.md`) содержит проверки, риск и способ отката. Формат коммитов — Conventional Commits; итоговое сообщение при мерже берётся из заголовка PR, его нужно проверить. После мержа в `main` `release-please` обновляет release-PR.
+
 ## Происхождение
 
 Приложение перенесено из проекта «Календарь звонков» ([aisamang/ai-for-developers-project-386](https://github.com/aisamang/ai-for-developers-project-386)). Там остались карта решений ([#1](https://github.com/aisamang/ai-for-developers-project-386/issues/1)), спецификация ([#10](https://github.com/aisamang/ai-for-developers-project-386/issues/10)), тикеты и [PR #20](https://github.com/aisamang/ai-for-developers-project-386/pull/20). Решения (ADR) и словарь перенесены в `docs/adr/` и `GLOSSARY.md`. Адрес трекера в `AGENTS.md` обновлён на этот репозиторий.
