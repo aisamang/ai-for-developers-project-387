@@ -44,4 +44,21 @@ class InMemoryBookingRepository implements BookingRepository, BookedIntervals {
       return bookings.stream().map(Booking::interval).filter(i -> i.overlaps(range)).toList();
     }
   }
+
+  @Override
+  public CancelResult cancelIfFuture(String id, Instant now) {
+    synchronized (lock) {
+      for (int i = 0; i < bookings.size(); i++) {
+        Booking booking = bookings.get(i);
+        if (booking.id().equals(id)) {
+          if (!booking.startsAt().isAfter(now)) {
+            return CancelResult.NOT_CANCELLABLE;
+          }
+          bookings.remove(i);
+          return CancelResult.CANCELLED;
+        }
+      }
+      return CancelResult.NOT_FOUND;
+    }
+  }
 }

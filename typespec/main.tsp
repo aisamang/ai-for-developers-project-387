@@ -120,8 +120,14 @@ interface BookingsApi {
   @post create(@body booking: CreateBooking): Created<Booking> | BadRequest | NotFound | Conflict;
 }
 
+model Cancelled {
+  @statusCode _: 204;
+}
+
 @route("/api/admin/bookings")
 @tag("Admin")
 interface AdminBookingsApi {
   @get list(): Booking[];
+
+  @delete cancel(@path id: string): Cancelled | NotFound | Conflict;
 }
