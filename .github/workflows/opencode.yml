@@ -113,7 +113,7 @@ jobs:
     permissions:
       actions: read
       issues: write
-      pull-requests: read
+      pull-requests: write # gh issue comment на PR идёт через GraphQL и требует этого права
     steps:
       - name: Report why the agent did not finish
         env:
