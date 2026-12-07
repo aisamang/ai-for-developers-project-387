@@ -1,12 +1,12 @@
-import { Alert, Button, Card, Group, List, Loader, Stack, Text, Title } from '@mantine/core'
+import { Alert, Button, Card, Group, List, Loader, Modal, Stack, Text, Title } from '@mantine/core'
 import { useEffect, useState } from 'react'
-import { adminBookingsApiList } from '../../api'
+import { adminBookingsApiCancel, adminBookingsApiList } from '../../api'
 import type { Booking } from '../../api'
 
 type State =
   | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'ready'; bookings: Booking[] }
+  | { status: 'error'; message?: string }
+  | { status: 'ready'; bookings: Booking[]; message?: string }
 
 const dateTimeFormat = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
@@ -19,15 +19,21 @@ const dateTimeFormat = new Intl.DateTimeFormat('ru-RU', {
 export default function AdminBookingsPage() {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [pendingId, setPendingId] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState(false)
+  const [notice, setNotice] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     let cancelled = false
     adminBookingsApiList()
       .then(({ data }) => {
-        if (!cancelled) setState(data ? { status: 'ready', bookings: data } : { status: 'error' })
+        if (!cancelled) {
+          setState(data ? { status: 'ready', bookings: data, message: notice } : { status: 'error', message: 'Не удалось загрузить записи' })
+          setNotice(undefined)
+        }
       })
       .catch(() => {
-        if (!cancelled) setState({ status: 'error' })
+        if (!cancelled) setState({ status: 'error', message: 'Не удалось загрузить записи' })
       })
     return () => {
       cancelled = true
@@ -36,7 +42,26 @@ export default function AdminBookingsPage() {
 
   const reload = () => {
     setState({ status: 'loading' })
+    setPendingId(null)
+    setCancelling(false)
     setAttempt((n) => n + 1)
+  }
+
+  const confirmCancel = async () => {
+    if (!pendingId) return
+    setCancelling(true)
+    try {
+      await adminBookingsApiCancel({ path: { id: pendingId } })
+      setPendingId(null)
+      setCancelling(false)
+      setNotice(undefined)
+      reload()
+    } catch {
+      setPendingId(null)
+      setCancelling(false)
+      setNotice('Не удалось отменить запись')
+      reload()
+    }
   }
 
   return (
@@ -51,9 +76,12 @@ export default function AdminBookingsPage() {
         </Group>
       )}
       {state.status === 'error' && (
-        <Alert color="red" title="Не удалось загрузить записи">
-          <Button onClick={reload}>Повторить</Button>
+        <Alert color="red" title={state.message ?? 'Не удалось загрузить записи'}>
+          <Button onClick={() => reload()}>Повторить</Button>
         </Alert>
+      )}
+      {state.status === 'ready' && state.message && (
+        <Alert color="red" mb="md" title={state.message} />
       )}
       {state.status === 'ready' && state.bookings.length === 0 && (
         <Text>Предстоящих записей пока нет</Text>
@@ -69,12 +97,29 @@ export default function AdminBookingsPage() {
                   <Text>{booking.guestName}</Text>
                   <Text c="dimmed">{booking.guestEmail}</Text>
                   {booking.comment && <Text>{booking.comment}</Text>}
+                  {new Date(booking.startsAt).getTime() > Date.now() && (
+                    <Group>
+                      <Button variant="light" color="red" onClick={() => setPendingId(booking.id)}>
+                        Отменить
+                      </Button>
+                    </Group>
+                  )}
                 </Stack>
               </Card>
             </List.Item>
           ))}
         </List>
       )}
+      <Modal opened={pendingId !== null} onClose={() => !cancelling && setPendingId(null)} title="Отменить запись?">
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => setPendingId(null)} disabled={cancelling}>
+            Оставить
+          </Button>
+          <Button color="red" onClick={() => void confirmCancel()} loading={cancelling}>
+            Отменить запись
+          </Button>
+        </Group>
+      </Modal>
     </section>
   )
 }

@@ -76,4 +76,31 @@ class InMemoryBookingRepositoryTest {
       pool.shutdownNow();
     }
   }
+
+  @Test
+  void cancelsOnlyFutureBookingAndDistinguishesOutcomes() {
+    var repo = new InMemoryBookingRepository();
+    var b = booking("b1", "10:00", 30);
+    repo.saveIfFree(b);
+    repo.saveIfFree(booking("b2", "11:00", 30));
+    Instant now = Instant.parse("2026-12-01T09:00:00Z");
+    assertEquals(BookingRepository.CancelResult.CANCELLED, repo.cancelIfFuture("b1", now));
+    assertEquals(1, repo.findAll().size());
+    assertEquals("b2", repo.findAll().get(0).id());
+    assertEquals(BookingRepository.CancelResult.NOT_FOUND, repo.cancelIfFuture("b1", now));
+    assertEquals(BookingRepository.CancelResult.NOT_FOUND, repo.cancelIfFuture("missing", now));
+  }
+
+  @Test
+  void refusesToCancelStartedOrPastBooking() {
+    var repo = new InMemoryBookingRepository();
+    repo.saveIfFree(booking("b1", "10:00", 30));
+    assertEquals(
+        BookingRepository.CancelResult.NOT_CANCELLABLE,
+        repo.cancelIfFuture("b1", Instant.parse("2026-12-01T10:00:00Z")));
+    assertEquals(
+        BookingRepository.CancelResult.NOT_CANCELLABLE,
+        repo.cancelIfFuture("b1", Instant.parse("2026-12-01T10:30:00Z")));
+    assertEquals(1, repo.findAll().size());
+  }
 }
