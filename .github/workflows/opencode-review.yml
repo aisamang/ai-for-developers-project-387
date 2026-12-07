@@ -63,7 +63,7 @@ jobs:
           gh pr checks "$PR" > .review-context/checks.txt 2>&1 || true
           # Уже разобранные замечания: комментарии и построчные комментарии PR, чтобы повторное ревью их учитывало.
           gh pr view "$PR" --json comments --jq '.comments[] | "### \(.author.login)\n\(.body)\n"' > .review-context/discussion.md 2>/dev/null || true
-          gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}/comments" --jq '.[] | "### \(.user.login) \(.path):\(.line)\n\(.body)\n"' >> .review-context/discussion.md 2>/dev/null || true
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/comments" --jq '.[] | "### \(.user.login) \(.path):\(.line)\n\(.body)\n"' >> .review-context/discussion.md 2>/dev/null || true
 
       - name: Review
         env:
