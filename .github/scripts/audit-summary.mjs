@@ -7,7 +7,7 @@ const args = process.argv.slice(2).filter((a) => a !== '--demo')
 const dir = args[0] ?? 'audit'
 const expected = args.slice(1)
 const demo = process.argv.includes('--demo')
-const THRESHOLD = 0.9 // аудит с оценкой ниже считается находкой
+const THRESHOLD = 0.9 // аудит с оценкой ниже считается находкой (шкала 0–1, в тексте сводки — проценты)
 const findings = []
 const pages = []
 
@@ -74,7 +74,7 @@ for (const p of pages) {
 }
 lines.push('', `## Находки (оценка аудита ниже ${THRESHOLD * 100}): ${unique.length}`, '')
 for (const f of unique) {
-  lines.push(`- \`${f.id}\` — ${f.title} (категория ${f.category}, оценка ${f.score}${f.value ? `, ${f.value}` : ''})${f.training ? ' **[учебная]**' : ''}`)
+  lines.push(`- \`${f.id}\` — ${f.title} (категория ${f.category}, оценка ${Math.round(f.score * 100)}${f.value ? `, ${f.value}` : ''})${f.training ? ' **[учебная]**' : ''}`)
 }
 writeFileSync(join(dir, 'summary.md'), lines.join('\n') + '\n')
 writeFileSync(join(dir, 'findings.json'), JSON.stringify({ status, missing, pages, findings: unique }, null, 2))
