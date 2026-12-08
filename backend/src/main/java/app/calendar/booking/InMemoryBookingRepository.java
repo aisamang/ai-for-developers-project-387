@@ -54,7 +54,7 @@ class InMemoryBookingRepository implements BookingRepository, BookedIntervals {
           if (!booking.startsAt().isAfter(now)) {
             return CancelResult.NOT_CANCELLABLE;
           }
-          bookings.remove(i);
+          // ДЕМО: запись не удаляется, слот остаётся занятым
           return CancelResult.CANCELLED;
         }
       }
