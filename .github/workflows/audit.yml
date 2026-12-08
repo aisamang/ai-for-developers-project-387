@@ -40,6 +40,15 @@ jobs:
         with:
           node-version: 24
 
+      - name: Ensure audit labels exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create audit --color 5319E7 --description "Находка регулярного аудита" 2>/dev/null || true
+          gh label create audit-log --color C5DEF5 --description "Журнал запусков аудита" 2>/dev/null || true
+          gh label create "учебный" --color BFDADC --description "Учебная находка для демонстрации, не дефект приложения" 2>/dev/null || true
+          gh label create needs-triage --color FBCA04 --description "Maintainer needs to evaluate this issue" 2>/dev/null || true
+
       - name: Start the app on the runner
         id: app
         if: env.APP_URL == ''
@@ -62,7 +71,7 @@ jobs:
           base="${APP_URL:-http://localhost:8080}"
           base="${base%/}"
           echo "$base" > audit/app-url.txt
-          git rev-parse HEAD > audit/audited-sha.txt
+          if [ -z "$APP_URL" ]; then git rev-parse HEAD > audit/audited-sha.txt; else echo "неизвестен (проверялось развёрнутое приложение $APP_URL)" > audit/audited-sha.txt; fi
           for entry in "home:/" "catalog:/book" "booking:/book/short" "admin:/admin"; do
             key="${entry%%:*}"; path="${entry#*:}"
             npx --yes lighthouse@12 "$base$path" --quiet --preset=desktop \
@@ -76,7 +85,7 @@ jobs:
         run: |
           mkdir -p audit
           if [ "$DEMO" = "true" ]; then flag="--demo"; fi
-          node .github/scripts/audit-summary.mjs audit $flag
+          node .github/scripts/audit-summary.mjs audit home catalog booking admin $flag
           {
             echo "## Сводка аудита"
             cat audit/summary.md
@@ -94,6 +103,8 @@ jobs:
         uses: anomalyco/opencode/github@latest
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          # При use_github_token действие читает токен из GITHUB_TOKEN, а gh в оболочке агента — из GH_TOKEN.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           model: opencode/big-pickle
@@ -108,7 +119,7 @@ jobs:
 
             Порядок работы:
             1. Прочитай audit/summary.md и audit/findings.json.
-            2. Если status = no_data, данных нет (приложение недоступно): напиши об этом комментарием в issue с меткой audit-log, явно указав,
+            2. Если status = no_data или partial, данные отсутствуют или неполны (приложение или страница недоступны): напиши об этом комментарием в issue с меткой audit-log, явно указав,
                что это не подтверждает отсутствие или исправление проблем. Новых issue не создавай.
             3. Для каждой находки сначала найди существующие задачи: gh issue list --label audit --state all --limit 200
                --json number,title,body,state,labels, и сравни по отпечатку находки (строка <!-- audit-finding: <id> --> в теле).

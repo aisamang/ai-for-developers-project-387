@@ -1,9 +1,11 @@
 // Сводка Lighthouse-отчётов для агента: audit/*.json -> audit/summary.md и audit/findings.json.
-// Запуск: node .github/scripts/audit-summary.mjs <каталог audit> [--demo]
+// Запуск: node .github/scripts/audit-summary.mjs <каталог audit> [ожидаемые страницы...] [--demo]
 import { readdirSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-const dir = process.argv[2] ?? 'audit'
+const args = process.argv.slice(2).filter((a) => a !== '--demo')
+const dir = args[0] ?? 'audit'
+const expected = args.slice(1)
 const demo = process.argv.includes('--demo')
 const THRESHOLD = 0.9 // аудит с оценкой ниже считается находкой
 const findings = []
@@ -54,11 +56,17 @@ if (demo) {
 }
 
 mkdirSync(dir, { recursive: true })
-const status = pages.length === 0 ? 'no_data' : 'ok'
+const missing = expected.filter((key) => !pages.some((p) => p.key === key))
+const status = pages.length === 0 ? 'no_data' : missing.length > 0 ? 'partial' : 'ok'
 const lines = [`# Сводка аудита`, '', `Статус данных: **${status}**`, '']
 if (status === 'no_data') {
   lines.push(
     'Данных нет: приложение было недоступно или отчёты не собраны. Это не подтверждает, что проблем нет, и не подтверждает исправление прежних находок.',
+  )
+}
+if (status === 'partial') {
+  lines.push(
+    `Данные неполные: нет отчётов для страниц ${missing.map((m) => `\`${m}\``).join(', ')}. Это не подтверждает, что на них нет проблем или что прежние находки исправлены.`,
   )
 }
 for (const p of pages) {
@@ -69,5 +77,5 @@ for (const f of unique) {
   lines.push(`- \`${f.id}\` — ${f.title} (категория ${f.category}, оценка ${f.score}${f.value ? `, ${f.value}` : ''})${f.training ? ' **[учебная]**' : ''}`)
 }
 writeFileSync(join(dir, 'summary.md'), lines.join('\n') + '\n')
-writeFileSync(join(dir, 'findings.json'), JSON.stringify({ status, pages, findings: unique }, null, 2))
+writeFileSync(join(dir, 'findings.json'), JSON.stringify({ status, missing, pages, findings: unique }, null, 2))
 console.log(lines.join('\n'))
