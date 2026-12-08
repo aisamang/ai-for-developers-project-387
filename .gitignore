@@ -8,3 +8,6 @@ backend/src/main/resources/static
 backend/build
 backend/.gradle
 frontend/dist
+
+# Отчёты аудита (не коммитятся)
+audit/
