@@ -57,8 +57,17 @@ jobs:
           gh pr view "$PR" --json title,body,author,baseRefName,headRefName > .review-context/pr.json
           gh pr diff "$PR" > .review-context/diff.patch
           # Нет ссылок на issue в описании — не ошибка (grep вернёт 1), ревью всё равно отметит пробел.
+          # Полный текст обращения, спецификации и тикетов (тело и комментарии). gh issue view --comments вне терминала
+          # печатает только комментарии без тела, поэтому берём --json.
+          fetch_issue() {
+            gh issue view "$1" --json number,title,state,body,comments --jq '"# #\(.number) \(.title) [\(.state)]\n\n\(.body)\n\n## Комментарии\n\n" + (.comments | map("### \(.author.login)\n\(.body)") | join("\n\n"))' > ".review-context/issue-$1.md" 2>/dev/null || true
+          }
           (gh pr view "$PR" --json body --jq .body | grep -oE '#[0-9]+' || true) | tr -d '#' | sort -u | while read -r n; do
-            gh issue view "$n" --comments > ".review-context/issue-$n.md" 2>/dev/null || true
+            fetch_issue "$n"
+          done
+          # Второй проход: ссылки внутри уже загруженных issue (например, спецификация ссылается на исходное обращение).
+          (cat .review-context/issue-*.md 2>/dev/null | grep -oE '#[0-9]+' || true) | tr -d '#' | sort -u | head -15 | while read -r n; do
+            [ -f ".review-context/issue-$n.md" ] || fetch_issue "$n"
           done
           gh pr checks "$PR" > .review-context/checks.txt 2>&1 || true
           # Уже разобранные замечания: комментарии и построчные комментарии PR, чтобы повторное ревью их учитывало.
@@ -74,10 +83,11 @@ jobs:
           opencode run --model opencode/big-pickle "$(cat <<'PROMPT'
           Ты независимый ревьюер pull request. Код не меняй, команд не запускай.
           Прочитай REVIEW.md и AGENTS.md. Контекст PR лежит в .review-context/: pr.json (описание), diff.patch,
-          issue-N.md (обращение, спецификация, тикеты и согласование по ссылкам из описания PR), discussion.md (обсуждение PR:
+          issue-N.md (полный текст обращения, спецификации, тикетов с критериями приёмки и согласование по ссылкам из описания PR), discussion.md (обсуждение PR:
           прежние замечания и решения человека), checks.txt (результаты CI
           на момент запуска, часть проверок может быть ещё в процессе), head-sha.txt.
-          1. Сверь изменение со спецификацией и критериями из REVIEW.md. Если спецификация или согласование
+          1. Сверь изменение с ПОЛНЫМ текстом спецификации и критериями приёмки тикетов из issue-N.md (не только с кратким согласованием)
+             и критериями из REVIEW.md; расхождение с согласованным поведением оформи как замечание. Если спецификация или согласование
              недоступны по ссылкам либо изменение выходит за согласованный объём, отметь этот пробел.
           2. Найди дефекты. Каждое замечание: файл и строка, условия ошибки, последствие. Без этих трёх частей замечание не пиши.
           3. Это может быть повторное ревью: прочитай discussion.md. Замечания, которые человек отклонил с объяснением, не повторяй,
