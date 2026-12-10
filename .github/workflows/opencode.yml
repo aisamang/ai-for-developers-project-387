@@ -102,6 +102,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           model: opencode/big-pickle
+          share: false
           mentions: /opencode,/oc
 
   # Задание без модели: итог остановки (бюджет, тайм-аут, сбой) комментарием со ссылкой на логи.

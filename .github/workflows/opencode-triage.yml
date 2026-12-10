@@ -37,6 +37,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           model: opencode/big-pickle
+          share: false
           prompt: |
             Новое обращение: issue #${{ github.event.issue.number }} «${{ github.event.issue.title }}».
             Это предварительный разбор по скиллу triage; настройки трекера и метки в docs/agents/.

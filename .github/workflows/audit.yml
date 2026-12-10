@@ -108,6 +108,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           model: opencode/big-pickle
+          share: false
           use_github_token: true
           prompt: |
             Ты проводишь регулярный аудит приложения «Календарь звонков». Код не меняй, PR не создавай.
